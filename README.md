@@ -108,6 +108,8 @@ yolov8n.mnn        / yolo11n.mnn           / yolo26n.mnn
 yolov8n.onnx       / yolo11n.onnx          / yolo26n.onnx
 ```
 
+> ONNX 必须按 `opset=12, simplify=False` 导出：当前 ultralytics 简化后会把 opset 升到 18，OpenCV 4.7 DNN 解析 YOLO11/YOLO26 的 `Split` 节点会失败。
+
 ```sh
 adb push test_models /mnt/UDISK/test_models
 adb push build-arm/yolo_test /mnt/UDISK/yolo_test
