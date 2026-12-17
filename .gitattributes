@@ -1,0 +1,15 @@
+# 统一换行符：Linux 侧源码/脚本固定 LF（避免 Windows 检出后脚本失效）
+* text=auto eol=lf
+
+*.sh   text eol=lf
+*.cmake text eol=lf
+*.txt  text eol=lf
+*.cpp  text eol=lf
+*.hpp  text eol=lf
+*.md   text eol=lf
+
+# 二进制资源
+*.jpg  binary
+*.bin  binary
+*.mnn  binary
+*.onnx binary

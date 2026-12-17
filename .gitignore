@@ -1,0 +1,26 @@
+# 构建产物
+build/
+build-*/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.out
+
+# 可执行产物
+/edge_app
+/yolo_test
+/sensor_test
+
+# 测试模型与结果图（体积大，不入库）
+test_models/
+test_out/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+__pycache__/
+*.pyc
