@@ -152,6 +152,13 @@ public:
     std::vector<uint16_t> read_input_registers(uint8_t address, uint16_t start,
                                                uint16_t count);
 
+    // 功能码 0x01: 读线圈（地址 1~247，数量 1~2000）
+    std::vector<bool> read_coils(uint8_t address, uint16_t start,
+                                 uint16_t count);
+    // 功能码 0x02: 读离散输入（地址 1~247，数量 1~2000）
+    std::vector<bool> read_discrete_inputs(uint8_t address, uint16_t start,
+                                           uint16_t count);
+
     // 功能码 0x06: 写单个保持寄存器
     // address == 0 表示广播（不等待从机应答，仅总线上接一台设备时使用）
     void write_holding_register(uint8_t address, uint16_t reg, uint16_t value);
@@ -164,6 +171,12 @@ public:
     // 不做 CRC/格式校验；timeout_ms < 0 时使用 Config::timeout_ms
     std::vector<uint8_t> transact_raw(const std::vector<uint8_t>& request,
                                       int timeout_ms = -1);
+
+    // 功能码 0x05: 写单个线圈（on=true 对应 0xFF00 闭合；address == 0 广播）
+    void write_coil(uint8_t address, uint16_t coil, bool on);
+    // 功能码 0x0F: 写多个线圈（address == 0 广播）
+    void write_coils(uint8_t address, uint16_t start,
+                     const std::vector<bool>& values);
 
 private:
     struct Impl;
@@ -303,6 +316,96 @@ private:
 
     Bus& bus_;
     uint8_t address_;
+};
+
+// ---------------------------------------------------------------------------
+// Modbus 继电器模块（8 路继电器 + 8 路光耦输入，手册《Modbus继电器模块详细说明》）
+//
+// 本项目硬件配置:
+//   - 模块地址已改为 0x04（出厂默认 0xFF；避开传感器地址 01/02/03）
+//   - 只有前 4 路继电器可用，可用路数由构造参数 channel_count 配置（默认 4）
+//   - 继电器通道号从 1 开始，范围 1..channel_count
+//
+// 寄存器/线圈（手册）:
+//   线圈 0x0000~0x0007      #1~#8 继电器: 0=断开 1=闭合（FC01/05/0F）
+//   离散输入 0x0000~0x0007  #1~#8 光耦输入: 0=高电平 1=低电平（FC02）
+//   保持寄存器 0x0000       设备地址（固定用从机地址 0x00 读写: FC03/FC10）
+//   保持寄存器 0x03E8/0x03E9 波特率（0x0002=4800 0x0003=9600 0x0004=19200）
+//   闪闭/闪断（FC10 写 2 个寄存器）:
+//       #1~#8 起始地址 0x0003 + (channel-1)*5
+//       寄存器 1: 0x0004=闪闭（闭合后延时自动断开）
+//                 0x0002=闪断（断开后延时自动闭合）
+//       寄存器 2: 延时 0x0001~0xFFFF，单位 0.1s
+// ---------------------------------------------------------------------------
+constexpr uint8_t kDefaultRelayAddress = 0x04;     // 本项目已改好的地址
+constexpr uint8_t kDefaultRelayChannels = 4;       // 仅前 4 路继电器可用
+
+class RelayModule {
+public:
+    static constexpr uint8_t kRelayMaxChannels = 8;             // 模块硬件最多 8 路
+    static constexpr uint8_t kOptocouplerCount = 8;             // 8 路光耦输入
+    static constexpr uint16_t kRelayStartCoil = 0x0000;         // #1 继电器线圈地址
+    static constexpr uint16_t kOptocouplerStartInput = 0x0000;  // #1 光耦输入地址
+    static constexpr uint16_t kRegDeviceAddress = 0x0000;       // 设备地址寄存器
+    static constexpr uint16_t kRegBaudrateRead = 0x03E8;        // 手册读波特率指令地址
+    static constexpr uint16_t kRegBaudrate = 0x03E9;            // 手册写波特率指令地址
+    static constexpr uint16_t kFlashBaseRegister = 0x0003;      // #1 闪闭/闪断起始寄存器
+    static constexpr uint16_t kFlashRegisterStride = 5;         // 每路间隔 5 个寄存器
+
+    // 光耦输入状态
+    struct Optocouplers {
+        std::vector<bool> raw;   // 手册原始位（bit=0 高电平, bit=1 低电平）
+        std::vector<bool> high;  // 换算结果: true=高电平
+    };
+
+    // address: 模块地址（1..247）；channel_count: 可用继电器路数（1..8，默认 4）
+    explicit RelayModule(Bus& bus,
+                         uint8_t address = kDefaultRelayAddress,
+                         uint8_t channel_count = kDefaultRelayChannels);
+
+    uint8_t address() const;
+    uint8_t channel_count() const;
+
+    // ---- 继电器（手动模式，通道号 1..channel_count）----
+    // 读全部可用通道状态（线圈 0x0000 起 channel_count 个）
+    std::vector<bool> read_relays();
+    // 读单路状态
+    bool read_relay(uint8_t channel);
+    // 单路开/关（FC05）
+    void set_relay(uint8_t channel, bool on);
+    void relay_on(uint8_t channel);
+    void relay_off(uint8_t channel);
+    // 全部可用通道开/关（FC0F，只写前 channel_count 路）
+    void relay_all_on();
+    void relay_all_off();
+
+    // ---- 光耦输入（读 8 路）----
+    Optocouplers read_optocouplers();
+
+    // ---- 闪闭 / 闪断（通道号 1..channel_count）----
+    // flash_close: 继电器闭合 delay_ms 后自动断开（闪闭）
+    // flash_open : 继电器断开 delay_ms 后自动闭合（闪断）
+    // delay_ms 范围 100..6553500，按 0.1s 四舍五入写入（手册单位 0.1s）
+    void flash_close(uint8_t channel, uint32_t delay_ms);
+    void flash_open(uint8_t channel, uint32_t delay_ms);
+
+    // ---- 设备地址（保持寄存器 0x0000，固定用从机地址 0x00 访问）----
+    // set_address: 写入新地址 1..247，成功后本对象 address() 同步更新
+    uint8_t read_address();
+    void set_address(uint8_t new_address);
+
+    // ---- 波特率（仅支持 4800 / 9600 / 19200）----
+    // 修改后需断电重启设备，并用新波特率重新打开总线（Bus::reopen）
+    int read_baudrate();
+    void set_baudrate(int baudrate);
+
+private:
+    void check_channel(uint8_t channel) const;
+    uint16_t flash_register(uint8_t channel) const;
+
+    Bus& bus_;
+    uint8_t address_;
+    uint8_t channel_count_;
 };
 
 }  // namespace sensor

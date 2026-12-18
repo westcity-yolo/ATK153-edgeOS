@@ -166,11 +166,12 @@ struct Bus::Impl {
         sleep_ms(std::max(cfg.inter_frame_delay_ms, 10));
     }
 
-    // 发送请求并接收一帧应答；expected_regs >= 0 表示读寄存器应答（数据字节数 = expected_regs*2），
-    // expected_regs < 0 表示写寄存器应答（固定 8 字节）
+    // 发送请求并接收一帧应答；expected_data_bytes >= 0 表示读应答
+    // （应答第 3 字节为数据字节数：读寄存器 count*2，读线圈/离散输入 (count+7)/8），
+    // expected_data_bytes < 0 表示写应答（固定 8 字节）
     std::vector<uint8_t> exchange(const std::vector<uint8_t>& request,
                                   uint8_t address, uint8_t func,
-                                  int expected_regs) {
+                                  int expected_data_bytes) {
         const int attempts = cfg.retries + 1;
         std::string last_error;
 
@@ -198,13 +199,12 @@ struct Bus::Impl {
                         throw Error("modbus: reply function mismatch (got 0x" +
                                     hex_u8(head[1]) + ", expect 0x" +
                                     hex_u8(func) + ")");
-                    if (expected_regs >= 0) {
-                        const int expect_bytes = expected_regs * 2;
-                        if ((int)head[2] != expect_bytes)
+                    if (expected_data_bytes >= 0) {
+                        if ((int)head[2] != expected_data_bytes)
                             throw Error("modbus: unexpected byte count " +
                                         std::to_string((int)head[2]) +
                                         " (expect " +
-                                        std::to_string(expect_bytes) + ")");
+                                        std::to_string(expected_data_bytes) + ")");
                         std::vector<uint8_t> rest((size_t)head[2] + 2);
                         port->read_exact(rest.data(), rest.size(), cfg.timeout_ms);
                         frame.insert(frame.end(), rest.begin(), rest.end());
@@ -259,7 +259,7 @@ struct Bus::Impl {
         const std::vector<uint8_t> request = append_crc(body);
 
         const std::vector<uint8_t> frame =
-            exchange(request, address, func, (int)count);
+            exchange(request, address, func, (int)(count * 2));
 
         std::vector<uint16_t> regs;
         regs.reserve(count);
@@ -310,6 +310,83 @@ struct Bus::Impl {
         if (frame.size() != 8 || read_u16(frame, 2) != start ||
             read_u16(frame, 4) != (uint16_t)values.size())
             throw Error("modbus: write multiple registers echo mismatch");
+    }
+
+    std::vector<bool> read_bits(uint8_t address, uint8_t func,
+                                uint16_t start, uint16_t count) {
+        validate_address(address, false);
+        if (count < 1 || count > 2000)
+            throw Error("modbus: bit count must be 1..2000, got " +
+                        std::to_string((int)count));
+
+        std::vector<uint8_t> body;
+        body.push_back(address);
+        body.push_back(func);
+        append_u16(body, start);
+        append_u16(body, count);
+        const std::vector<uint8_t> request = append_crc(body);
+
+        const int data_bytes = (int)((count + 7) / 8);
+        const std::vector<uint8_t> frame =
+            exchange(request, address, func, data_bytes);
+
+        std::vector<bool> bits;
+        bits.reserve(count);
+        for (uint16_t i = 0; i < count; ++i) {
+            const uint8_t byte = frame[3 + i / 8];
+            bits.push_back(((byte >> (i % 8)) & 1) != 0);
+        }
+        return bits;
+    }
+
+    void write_coil(uint8_t address, uint16_t coil, bool on) {
+        validate_address(address, true);
+        const uint16_t value = on ? 0xFF00 : 0x0000;
+        std::vector<uint8_t> body;
+        body.push_back(address);
+        body.push_back(0x05);
+        append_u16(body, coil);
+        append_u16(body, value);
+        const std::vector<uint8_t> request = append_crc(body);
+        if (address == 0) {
+            send_broadcast(request);
+            return;
+        }
+        const std::vector<uint8_t> frame =
+            exchange(request, address, 0x05, -1);
+        if (frame.size() != 8 || read_u16(frame, 2) != coil ||
+            read_u16(frame, 4) != value)
+            throw Error("modbus: write coil echo mismatch");
+    }
+
+    void write_coils(uint8_t address, uint16_t start,
+                     const std::vector<bool>& values) {
+        validate_address(address, true);
+        if (values.empty() || values.size() > 1968)
+            throw Error("modbus: write coil count must be 1..1968, got " +
+                        std::to_string((int)values.size()));
+        const size_t bytes = (values.size() + 7) / 8;
+        std::vector<uint8_t> data(bytes, 0);
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (values[i]) data[i / 8] |= (uint8_t)(1u << (i % 8));
+        }
+        std::vector<uint8_t> body;
+        body.push_back(address);
+        body.push_back(0x0F);
+        append_u16(body, start);
+        append_u16(body, (uint16_t)values.size());
+        body.push_back((uint8_t)bytes);
+        body.insert(body.end(), data.begin(), data.end());
+        const std::vector<uint8_t> request = append_crc(body);
+        if (address == 0) {
+            send_broadcast(request);
+            return;
+        }
+        const std::vector<uint8_t> frame =
+            exchange(request, address, 0x0F, -1);
+        if (frame.size() != 8 || read_u16(frame, 2) != start ||
+            read_u16(frame, 4) != (uint16_t)values.size())
+            throw Error("modbus: write coils echo mismatch");
     }
 
     std::vector<uint8_t> transact_raw(const std::vector<uint8_t>& request,
@@ -367,6 +444,25 @@ void Bus::write_holding_register(uint8_t address, uint16_t reg,
 void Bus::write_holding_registers(uint8_t address, uint16_t start,
                                   const std::vector<uint16_t>& values) {
     impl_->write_multiple(address, start, values);
+}
+
+std::vector<bool> Bus::read_coils(uint8_t address, uint16_t start,
+                                  uint16_t count) {
+    return impl_->read_bits(address, 0x01, start, count);
+}
+
+std::vector<bool> Bus::read_discrete_inputs(uint8_t address, uint16_t start,
+                                            uint16_t count) {
+    return impl_->read_bits(address, 0x02, start, count);
+}
+
+void Bus::write_coil(uint8_t address, uint16_t coil, bool on) {
+    impl_->write_coil(address, coil, on);
+}
+
+void Bus::write_coils(uint8_t address, uint16_t start,
+                      const std::vector<bool>& values) {
+    impl_->write_coils(address, start, values);
 }
 
 std::vector<uint8_t> Bus::transact_raw(const std::vector<uint8_t>& request,

@@ -1,11 +1,11 @@
 # ATK153-edgeOS
 
-面向 ATK-DLT153S（全志 T153）的视觉检测 + RS485 传感器采集 SDK，包含两个可独立链接的静态库、一个业务入口和测试程序。
+面向 ATK-DLT153S（全志 T153）的视觉检测 + RS485 传感器/继电器 SDK，包含两个可独立链接的静态库、一个业务入口和测试程序。
 
 | 模块 | 库 | 依赖 | 职责 |
 |---|---|---|---|
 | YOLO 检测 | `libyolo.a` | OpenCV（core/imgproc/imgcodecs）+ ncnn / MNN | YOLOv8 / YOLO11 / YOLO26，统一前处理、推理、后处理与绘制 |
-| RS485 传感器 | `libsensor.a` | 无第三方依赖（POSIX termios / Windows COM） | 温湿度 TAS-WS、光照 TAS-GZ、土壤多参数的多功能 Modbus-RTU 读写与配置 |
+| RS485 传感器 / 继电器 | `libsensor.a` | 无第三方依赖（POSIX termios / Windows COM） | 温湿度 TAS-WS、光照 TAS-GZ、土壤多参数传感器 + Modbus 继电器模块的读写与配置 |
 
 对外只暴露两个头文件：`include/yolo/yolo.hpp`、`include/sensor/sensor.hpp`。
 
@@ -21,14 +21,16 @@ ATK153-edgeOS/
 │   ├── yolo.cpp / yolo_ops.cpp / yolo_draw.cpp / yolo_internal.hpp
 │   ├── yolo_ncnn.cpp / yolo_mnn.cpp / yolo_dnn.cpp        # 各框架纯推理后端
 │   ├── serial_port.hpp / serial_port.cpp                  # 串口封装
-│   ├── modbus_rtu.cpp                                     # Modbus-RTU 主站（03/04/06/10、广播、CRC）
+│   ├── modbus_rtu.cpp                                     # Modbus-RTU 主站（01/02/03/04/05/06/0F/10、广播、CRC）
 │   ├── sensor_ws.cpp / sensor_gz.cpp / sensor_soil.cpp    # 三款传感器驱动
+│   ├── relay_module.cpp                                   # Modbus 继电器驱动（8 路继电器 + 8 路光耦）
 ├── test/
 │   ├── yolo_test.cpp              # YOLO 全矩阵测试：YOLOv8n/YOLO11n/YOLO26n × ncnn/mnn/dnn（9 组）
-│   └── sensor_test.cpp            # 三路 RS485 传感器测试（采集、参数、校准、版本号）
+│   ├── sensor_test.cpp            # 三路 RS485 传感器测试（采集、参数、校准、版本号）
+│   └── relay_test.cpp             # 继电器模块测试（状态、开关、闪闭/闪断、地址/波特率）
 ├── scripts/
 │   ├── build_arm.sh               # 一键 ARM 交叉编译
-│   └── build_sensor.sh            # 主机端只编译传感器库与 sensor_test
+│   └── build_sensor.sh            # 主机端只编译传感器/继电器库与 sensor_test / relay_test
 ├── cmake/arm-linux-gnueabihf.cmake
 └── CMakeLists.txt
 ```
@@ -42,7 +44,7 @@ ATK153-edgeOS/
 # 指定依赖目录 / 工具链
 DEPS_ROOT=/opt/edge_deps ARM_TOOLCHAIN_DIR=/opt/toolchain/bin ./scripts/build_arm.sh
 
-# 主机端只编译传感器库与 sensor_test（无需 OpenCV）
+# 主机端只编译传感器/继电器库与 sensor_test、relay_test（无需 OpenCV）
 ./scripts/build_sensor.sh
 ```
 
@@ -56,7 +58,7 @@ cmake -B build-arm -S . -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux-gnueabihf.cmake \
 cmake --build build-arm -j8
 ```
 
-`build-arm/` 产物：`libyolo.a`、`libsensor.a`、`edge_app`、`yolo_test`、`sensor_test`。
+`build-arm/` 产物：`libyolo.a`、`libsensor.a`、`edge_app`、`yolo_test`、`sensor_test`、`relay_test`。
 
 开关：`EDGE_ENABLE_YOLO`、`EDGE_ENABLE_SENSOR`、`EDGE_BUILD_TESTS`、`EDGE_BUILD_APP`；
 后端可单独关闭：`YOLO_ENABLE_NCNN=OFF`、`YOLO_ENABLE_MNN=OFF`、`YOLO_ENABLE_DNN=OFF`。
@@ -135,6 +137,31 @@ adb shell "/mnt/UDISK/yolo_test --out-dir /mnt/UDISK/test_out"      # 保存 9 �
 
 参数：`--port --baud --timeout --retries --frame-delay --ws-addr --gz-addr --soil-addr --loop --interval --info --version --broadcast --set-ws-calib --set-soil-range --set-soil-addr --set-soil-serial`。
 
+### 3. 继电器模块测试 `relay_test`
+
+Modbus 继电器模块（8 路继电器 + 8 路光耦输入，手册《Modbus继电器模块详细说明》）。
+本项目模块地址已改为 `0x04`（出厂 `0xFF`），**只有前 4 路继电器可用**；
+`--channels` 可配置可用路数（默认 4，最大 8），通道号从 1 开始。
+
+```sh
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --status              # 读继电器 + 光耦状态
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --on 1                # 手动模式闭合 #1
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --off 1               # 手动模式断开 #1
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-on              # 前 4 路全开（FC0F）
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-off             # 前 4 路全关
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --flash-close 1 2000  # 闪闭: #1 闭合 2s 后自动断开
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --flash-open 1 3000   # 闪断: #1 断开 3s 后自动闭合
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --info                # 读设备地址与波特率
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --read-addr           # 读设备地址
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --set-addr 4          # 改设备地址
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --read-baud           # 读波特率
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --set-baud 9600       # 改波特率（需断电重启）
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-off --on 1 --status   # 多动作按顺序执行
+```
+
+参数：`--port --baud --timeout --retries --frame-delay --addr --channels --loop --interval`；
+动作：`--status --on --off --all-on --all-off --flash-close --flash-open --info --read-addr --set-addr --read-baud --set-baud`。
+
 ## API 速查
 
 ### YOLO（`#include <yolo/yolo.hpp>`）
@@ -161,7 +188,7 @@ yolo::Result r = det->predict(img);
 cv::imwrite("result.jpg", yolo::annotate(img, r, "ncnn"));
 ```
 
-### 传感器（`#include <sensor/sensor.hpp>`）
+### 传感器与继电器（`#include <sensor/sensor.hpp>`）
 
 默认串口参数 9600, 8, N, 1；本项目地址约定：温湿度 `0x01`、光照 `0x02`、土壤 `0x03`。
 
@@ -185,8 +212,9 @@ sensor::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/
 ```
 
 - `Bus`：`read_holding_registers`（03）、`read_input_registers`（04）、
+  `read_coils`（01）、`read_discrete_inputs`（02）、`write_coil`（05）、
   `write_holding_register`（06）、`write_holding_registers`（10，地址 0 为广播）、
-  `transact_raw(request, timeout_ms)`、`reopen(cfg)`
+  `write_coils`（0F）、`transact_raw(request, timeout_ms)`、`reopen(cfg)`
 - `TemperatureHumiditySensor`：`read`、`read_humidity`、`read_temperature`、
   `read_calibration` / `set_calibration` / `set_humidity_calibration` / `set_temperature_calibration`、
   `read_version`
@@ -195,6 +223,31 @@ sensor::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/
   `set_address` / `set_baudrate` / `set_parity` / `set_data_bits` / `set_stop_bits` /
   `set_serial_config`（均支持 broadcast）
 - 工具：`sensor::modbus_crc16`、`sensor::to_hex`、`sensor::query_firmware_version(bus)`
+
+```cpp
+// 继电器模块（默认地址 0x04，硬件仅前 4 路可用；地址与可用路数均可配置）
+sensor::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 4)
+std::vector<bool> states = relay.read_relays(); // 读前 4 路状态
+relay.relay_on(1);                              // 手动闭合 #1（通道 1..channel_count）
+relay.relay_off(1);
+relay.relay_all_on();                           // 前 4 路全开（写入 channel_count 路）
+relay.relay_all_off();
+relay.flash_close(1, 2000);                     // 闪闭: 闭合 2s 后自动断开
+relay.flash_open(1, 3000);                      // 闪断: 断开 3s 后自动闭合
+sensor::RelayModule::Optocouplers op = relay.read_optocouplers(); // 8 路光耦
+relay.read_address();                           // 0x04（固定用从机地址 0x00 读取）
+relay.set_address(4);                           // 改地址后对象 address() 同步更新
+relay.read_baudrate();                          // 4800 / 9600 / 19200
+relay.set_baudrate(9600);                       // 改后需断电重启并按新波特率重连
+```
+
+- `RelayModule`：`read_relays`、`read_relay`、`set_relay` / `relay_on` / `relay_off`、
+  `relay_all_on` / `relay_all_off`、`read_optocouplers`、`flash_close` / `flash_open`、
+  `read_address` / `set_address`、`read_baudrate` / `set_baudrate`
+- 通道号从 1 开始；默认 `channel_count = 4`（仅前 4 路可用），构造参数可配置为 1..8
+- 寄存器要点：线圈 `0x0000~0x0007` 对应 #1~#8，离散输入 `0x0000~0x0007` 对应 #1~#8 光耦（原始位 0=高电平, 1=低电平）；
+  闪闭/闪断寄存器 `0x0003 + (channel-1)*5`（模式 `0x0004`=闪闭 / `0x0002`=闪断，延时单位 0.1s）
+- 手册写波特率用寄存器 `0x03E9`、读示例用 `0x03E8`，`read_baudrate()` 两个地址都会尝试
 
 寄存器与手册细节见头文件注释；要点：
 - 土壤波特率寄存器 `0x0081` 为类 BCD 编码（9600 → `0x9600`），改串口参数后调用 `bus.reopen(new_cfg)`
@@ -205,4 +258,5 @@ sensor::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/
 
 - RS485 节点为 `/dev/ttyAS5`（不是 `/dev/ttyS5`）；rootfs 只读，可执行文件放 `/mnt/UDISK` 运行
 - 镜像 `/opt/yolo/` 已内置 `bus.jpg` 与三套示例模型（`ncnn/yolov8n.*`、`mnn/yolo11n.mnn`、`opencv_dnn/yolo26n.onnx`）
-- 建议传感器电源地与板子 GND 共地，总线两端加 120Ω 终端电阻
+- 继电器模块地址 `0x04`，与三个传感器同挂 `/dev/ttyAS5`；本项目只有前 4 路继电器可用（`--channels 4`）
+- 建议各模块电源地与板子 GND 共地，总线两端加 120Ω 终端电阻

@@ -35,4 +35,5 @@ cmake --build "$BUILD_DIR" -j"$(nproc)"
 echo
 echo "[ATK153-edgeOS] done. outputs:"
 ls -la "$BUILD_DIR"/libsensor.a "$BUILD_DIR"/libyolo.a \
-       "$BUILD_DIR"/edge_app "$BUILD_DIR"/yolo_test "$BUILD_DIR"/sensor_test 2>/dev/null || true
+       "$BUILD_DIR"/edge_app "$BUILD_DIR"/yolo_test "$BUILD_DIR"/sensor_test \
+       "$BUILD_DIR"/relay_test 2>/dev/null || true
