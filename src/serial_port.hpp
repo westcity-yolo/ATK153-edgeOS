@@ -1,13 +1,13 @@
 // serial_port.hpp - 跨平台串口封装（内部使用，不对外暴露）
-#ifndef SENSOR_SERIAL_PORT_HPP
-#define SENSOR_SERIAL_PORT_HPP
+#ifndef DEVICE_SERIAL_PORT_HPP
+#define DEVICE_SERIAL_PORT_HPP
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace sensor {
+namespace device {
 namespace detail {
 
 struct SerialSettings {
@@ -21,7 +21,7 @@ struct SerialSettings {
 
 class SerialPort {
 public:
-    // 打开并配置串口；失败抛 sensor::Error
+    // 打开并配置串口；失败抛 device::Error
     explicit SerialPort(const SerialSettings& settings);
     ~SerialPort();
 
@@ -30,7 +30,7 @@ public:
 
     void discard_input();
     void write(const uint8_t* data, size_t size);
-    // 在 timeout_ms 内读满 size 字节，否则抛 sensor::Error
+    // 在 timeout_ms 内读满 size 字节，否则抛 device::Error
     void read_exact(uint8_t* data, size_t size, int timeout_ms);
     // 等待并读取应答字节：timeout_ms 内无首个字节返回空；收到首字节后
     // 持续读取直到线路空闲 idle_ms 或达到 max_size（用于长度未知的原始帧）
@@ -46,6 +46,6 @@ private:
 };
 
 }  // namespace detail
-}  // namespace sensor
+}  // namespace device
 
-#endif  // SENSOR_SERIAL_PORT_HPP
+#endif  // DEVICE_SERIAL_PORT_HPP

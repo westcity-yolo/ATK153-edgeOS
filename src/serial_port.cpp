@@ -1,7 +1,7 @@
 // serial_port.cpp - 跨平台串口实现（POSIX termios / Windows COM）
 #include "serial_port.hpp"
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
 #include <chrono>
 #include <cerrno>
@@ -27,7 +27,7 @@
 #endif
 #endif
 
-namespace sensor {
+namespace device {
 namespace detail {
 namespace {
 
@@ -486,4 +486,4 @@ std::vector<uint8_t> SerialPort::read_available(int timeout_ms, int idle_ms,
 }
 
 }  // namespace detail
-}  // namespace sensor
+}  // namespace device

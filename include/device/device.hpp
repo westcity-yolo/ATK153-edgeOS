@@ -1,4 +1,4 @@
-// sensor.hpp - 塔石 RS485 传感器统一 API（Modbus-RTU）
+// device.hpp - 塔石 RS485 传感器统一 API（Modbus-RTU）
 //
 // 支持设备（手册 V1.6 / V1.7 / V2.1）:
 //   - 温湿度传感器 TAS-WS  默认地址 0x01
@@ -15,29 +15,29 @@
 //       0x00BF~0x00C2 模拟量量程（温度低/高、湿度低/高）
 //
 // 默认串口参数: 9600, 8, N, 1（三份手册出厂默认一致）
-// 三个传感器挂在同一条 RS485 总线上，共用一个 sensor::Bus，地址不能冲突。
+// 三个传感器挂在同一条 RS485 总线上，共用一个 device::Bus，地址不能冲突。
 //
 // 设计:
-//   1. sensor::Bus 只负责 RS485 串口 + Modbus-RTU 收发（03/04/06/10、广播、原始帧、
+//   1. device::Bus 只负责 RS485 串口 + Modbus-RTU 收发（03/04/06/10、广播、原始帧、
 //      CRC16、超时重试、串口重配）
-//   2. 每个传感器单独一个驱动实现（sensor_ws / sensor_gz / sensor_soil），
+//   2. 每个传感器单独一个驱动实现（device_ws / device_gz / device_soil），
 //      只负责「读/写手册规定的寄存器 + 按手册换算物理量」
 //   3. 对外只暴露本头文件；使用步骤: Bus(cfg) -> 构造传感器(总线, 地址) -> read()
 //
 // 最小用法:
-//     sensor::Config cfg;
+//     device::Config cfg;
 //     cfg.port = "/dev/ttyUSB0";                 // Windows: "COM3"
-//     sensor::Bus bus(cfg);
-//     sensor::TemperatureHumiditySensor th(bus, 0x01);
-//     sensor::LightSensor                light(bus, 0x02);
-//     sensor::SoilSensor                 soil(bus, 0x03);
+//     device::Bus bus(cfg);
+//     device::TemperatureHumiditySensor th(bus, 0x01);
+//     device::LightSensor                light(bus, 0x02);
+//     device::SoilSensor                 soil(bus, 0x03);
 //
-//     sensor::TemperatureHumidity v = th.read();   // 失败抛 sensor::Error
-//     sensor::Light               l = light.read();
-//     sensor::Soil                s = soil.read();
+//     device::TemperatureHumidity v = th.read();   // 失败抛 device::Error
+//     device::Light               l = light.read();
+//     device::Soil                s = soil.read();
 
-#ifndef SENSOR_SENSOR_HPP
-#define SENSOR_SENSOR_HPP
+#ifndef DEVICE_DEVICE_HPP
+#define DEVICE_DEVICE_HPP
 
 #include <cstddef>
 #include <cstdint>
@@ -46,9 +46,9 @@
 #include <string>
 #include <vector>
 
-namespace sensor {
+namespace device {
 
-// SDK 内所有失败统一抛 sensor::Error（继承 std::runtime_error）
+// SDK 内所有失败统一抛 device::Error（继承 std::runtime_error）
 class Error : public std::runtime_error {
 public:
     explicit Error(const std::string& message) : std::runtime_error(message) {}
@@ -132,7 +132,7 @@ std::string to_hex(const std::vector<uint8_t>& data);
 // ---------------------------------------------------------------------------
 class Bus {
 public:
-    // 打开并配置串口；失败抛 sensor::Error
+    // 打开并配置串口；失败抛 device::Error
     explicit Bus(const Config& cfg);
     ~Bus();
 
@@ -142,7 +142,7 @@ public:
     const Config& config() const;
 
     // 用新的串口参数重新打开（例如传感器改完波特率/校验位后调用）
-    // 失败抛 sensor::Error，原配置保持不变
+    // 失败抛 device::Error，原配置保持不变
     void reopen(const Config& cfg);
 
     // 功能码 0x03: 读保持寄存器（地址 1~247，数量 1~125）
@@ -408,6 +408,6 @@ private:
     uint8_t channel_count_;
 };
 
-}  // namespace sensor
+}  // namespace device
 
-#endif  // SENSOR_SENSOR_HPP
+#endif  // DEVICE_DEVICE_HPP

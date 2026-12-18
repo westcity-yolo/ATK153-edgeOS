@@ -2,7 +2,7 @@
 // 手册参考: 《Modbus继电器模块详细说明》
 //
 // 本项目: 模块地址已改为 0x04；仅前 4 路继电器可用（可用路数可配置，最大 8）
-// 复用 sensor::Bus 的 RS485 收发、超时重试与 CRC 校验。
+// 复用 device::Bus 的 RS485 收发、超时重试与 CRC 校验。
 //
 // 帧格式（与手册核对）:
 //   读继电器状态 FC01:  [addr] 01 00 00 00 N CRC -> [addr] 01 01 [bits] CRC
@@ -14,14 +14,14 @@
 //   波特率       FC03/FC10 寄存器 0x03E9（读兼容手册示例的 0x03E8）
 //   闪闭/闪断    FC10 起始 0x0003+(channel-1)*5，2 个寄存器（模式 + 延时 0.1s）
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
 
-namespace sensor {
+namespace device {
 
 namespace {
 
@@ -281,4 +281,4 @@ void RelayModule::set_baudrate(int baudrate) {
     bus_.write_holding_registers(address_, kRegBaudrate, values);
 }
 
-}  // namespace sensor
+}  // namespace device

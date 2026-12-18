@@ -1,7 +1,7 @@
 // ============================================================================
-// sensor_test.cpp - 三个 RS485 传感器完整示例
+// device_test.cpp - 三个 RS485 传感器完整示例
 //
-// 同一份代码用 sensor::Bus 打开一条 RS485 总线，再挂三个传感器:
+// 同一份代码用 device::Bus 打开一条 RS485 总线，再挂三个传感器:
 //   - 温湿度传感器  TAS-WS  地址 0x01（数据 0x0000 起 2 个、校准 0x0050/0x0051）
 //   - 光照传感器    TAS-GZ  地址 0x02（数据 0x0007）
 //   - 土壤多参数    传感器  地址 0x03（数据 0x0000 起 8 个、参数 0x0080~0x0084、
@@ -9,19 +9,19 @@
 //
 // 编译: cmake -B build && cmake --build build
 // 运行:
-//   Linux:   ./build/sensor_test --port /dev/ttyUSB0
-//     板端:  ./build/sensor_test --port /dev/ttyAS5
-//   Windows: sensor_test.exe --port COM3
-//   ./build/sensor_test --port /dev/ttyUSB0 --loop 0 --interval 2000   # 持续采集
-//   ./build/sensor_test --port /dev/ttyAS5 --info                      # 附带参数信息
-//   ./build/sensor_test --port /dev/ttyAS5 --info --version            # 查询版本号
-//   ./build/sensor_test --port /dev/ttyAS5 --set-ws-calib 0 0          # 写温湿度校准
-//   ./build/sensor_test --port /dev/ttyAS5 --set-soil-range -40 60 0 100
-//   ./build/sensor_test --port /dev/ttyAS5 --set-soil-addr 3
-//   ./build/sensor_test --port /dev/ttyAS5 --set-soil-serial 9600 none 8 1 --broadcast
+//   Linux:   ./build/device_test --port /dev/ttyUSB0
+//     板端:  ./build/device_test --port /dev/ttyAS5
+//   Windows: device_test.exe --port COM3
+//   ./build/device_test --port /dev/ttyUSB0 --loop 0 --interval 2000   # 持续采集
+//   ./build/device_test --port /dev/ttyAS5 --info                      # 附带参数信息
+//   ./build/device_test --port /dev/ttyAS5 --info --version            # 查询版本号
+//   ./build/device_test --port /dev/ttyAS5 --set-ws-calib 0 0          # 写温湿度校准
+//   ./build/device_test --port /dev/ttyAS5 --set-soil-range -40 60 0 100
+//   ./build/device_test --port /dev/ttyAS5 --set-soil-addr 3
+//   ./build/device_test --port /dev/ttyAS5 --set-soil-serial 9600 none 8 1 --broadcast
 // ============================================================================
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
 #include <cctype>
 #include <chrono>
@@ -44,9 +44,9 @@ struct Options {
     int timeout_ms = 300;
     int retries = 2;
     int frame_delay_ms = 5;
-    uint8_t ws_address = sensor::kDefaultTemperatureHumidityAddress;  // 0x01
-    uint8_t gz_address = sensor::kDefaultLightAddress;                // 0x02
-    uint8_t soil_address = sensor::kDefaultSoilAddress;               // 0x03
+    uint8_t ws_address = device::kDefaultTemperatureHumidityAddress;  // 0x01
+    uint8_t gz_address = device::kDefaultLightAddress;                // 0x02
+    uint8_t soil_address = device::kDefaultSoilAddress;               // 0x03
     int loops = 1;          // 0 = 无限循环
     int interval_ms = 1000; // 每轮间隔（loop > 1 或无限循环时生效）
 
@@ -70,7 +70,7 @@ struct Options {
 
     bool set_soil_serial = false;
     int soil_baud = 9600;
-    sensor::Parity soil_parity = sensor::Parity::None;
+    device::Parity soil_parity = device::Parity::None;
     int soil_data_bits = 8;
     int soil_stop_bits = 1;
 };
@@ -105,7 +105,7 @@ long parse_number(const std::string& option, const char* text, long min_value,
     char* end = nullptr;
     const long value = std::strtol(text, &end, 0);  // 自动识别十进制 / 0x 十六进制
     if (end == text || *end != '\0' || value < min_value || value > max_value)
-        throw sensor::Error("invalid value for " + option + ": " + text +
+        throw device::Error("invalid value for " + option + ": " + text +
                             " (expect " + std::to_string(min_value) + ".." +
                             std::to_string(max_value) + ")");
     return value;
@@ -117,7 +117,7 @@ float parse_float(const std::string& option, const char* text, float min_value,
     const float value = std::strtof(text, &end);
     if (end == text || *end != '\0' || !std::isfinite(value) ||
         value < min_value || value > max_value)
-        throw sensor::Error("invalid value for " + option + ": " + text);
+        throw device::Error("invalid value for " + option + ": " + text);
     return value;
 }
 
@@ -127,12 +127,12 @@ std::string to_lower(std::string s) {
     return s;
 }
 
-sensor::Parity parse_parity(const std::string& option, const char* text) {
+device::Parity parse_parity(const std::string& option, const char* text) {
     const std::string p = to_lower(text);
-    if (p == "none" || p == "n") return sensor::Parity::None;
-    if (p == "odd" || p == "o") return sensor::Parity::Odd;
-    if (p == "even" || p == "e") return sensor::Parity::Even;
-    throw sensor::Error("invalid parity for " + option + ": " + text +
+    if (p == "none" || p == "n") return device::Parity::None;
+    if (p == "odd" || p == "o") return device::Parity::Odd;
+    if (p == "even" || p == "e") return device::Parity::Even;
+    throw device::Error("invalid parity for " + option + ": " + text +
                         " (use none|odd|even)");
 }
 
@@ -142,7 +142,7 @@ Options parse_args(int argc, char** argv) {
         const std::string arg = argv[i];
         auto next = [&](const std::string& name) -> const char* {
             if (i + 1 >= argc)
-                throw sensor::Error("missing value for " + name);
+                throw device::Error("missing value for " + name);
             return argv[++i];
         };
         if (arg == "-h" || arg == "--help") {
@@ -197,20 +197,20 @@ Options parse_args(int argc, char** argv) {
             opt.soil_data_bits = (int)parse_number(arg, next(arg), 8, 9);
             opt.soil_stop_bits = (int)parse_number(arg, next(arg), 1, 2);
         } else {
-            throw sensor::Error("unknown option: " + arg);
+            throw device::Error("unknown option: " + arg);
         }
     }
     return opt;
 }
 
 // 把命令行参数填进 SDK 的 Config（集成到自己的工程时也照着这样填）
-sensor::Config make_config(const Options& opt) {
-    sensor::Config cfg;
+device::Config make_config(const Options& opt) {
+    device::Config cfg;
     cfg.port = opt.port;
     cfg.baudrate = opt.baudrate;
     cfg.data_bits = 8;
     cfg.stop_bits = 1;
-    cfg.parity = sensor::Parity::None;
+    cfg.parity = device::Parity::None;
     cfg.timeout_ms = opt.timeout_ms;
     cfg.retries = opt.retries;
     cfg.inter_frame_delay_ms = opt.frame_delay_ms;
@@ -218,21 +218,21 @@ sensor::Config make_config(const Options& opt) {
     return cfg;
 }
 
-const char* parity_name(sensor::Parity parity) {
+const char* parity_name(device::Parity parity) {
     switch (parity) {
-        case sensor::Parity::None: return "none";
-        case sensor::Parity::Odd:  return "odd";
-        case sensor::Parity::Even: return "even";
+        case device::Parity::None: return "none";
+        case device::Parity::Odd:  return "odd";
+        case device::Parity::Even: return "even";
         default: return "?";
     }
 }
 
-void read_all(sensor::TemperatureHumiditySensor& ws,
-              sensor::LightSensor& light, sensor::SoilSensor& soil) {
+void read_all(device::TemperatureHumiditySensor& ws,
+              device::LightSensor& light, device::SoilSensor& soil) {
     int ok_count = 0;
 
     try {
-        const sensor::TemperatureHumidity v = ws.read();
+        const device::TemperatureHumidity v = ws.read();
         std::printf("[TAS-WS   addr=0x%02X] temperature=%6.1f C   humidity=%5.1f %%RH\n",
                     ws.address(), v.temperature_c, v.humidity_pct);
         ++ok_count;
@@ -241,7 +241,7 @@ void read_all(sensor::TemperatureHumiditySensor& ws,
     }
 
     try {
-        const sensor::Light v = light.read();
+        const device::Light v = light.read();
         std::printf("[TAS-GZ   addr=0x%02X] illuminance=%u LUX\n",
                     light.address(), (unsigned)v.lux);
         ++ok_count;
@@ -250,7 +250,7 @@ void read_all(sensor::TemperatureHumiditySensor& ws,
     }
 
     try {
-        const sensor::Soil v = soil.read();
+        const device::Soil v = soil.read();
         std::printf(
             "[SOIL     addr=0x%02X] temp=%5.1f C  moisture=%5.1f %%  EC=%u uS/cm  "
             "salinity=%u  N=%u mg/kg  P=%u mg/kg  K=%u mg/kg  pH=%.1f\n",
@@ -263,14 +263,14 @@ void read_all(sensor::TemperatureHumiditySensor& ws,
         std::printf("[SOIL     addr=0x%02X] ERROR: %s\n", soil.address(), e.what());
     }
 
-    std::printf("[summary] %d/3 sensors ok\n", ok_count);
+    std::printf("[summary] %d/3 devices ok\n", ok_count);
 }
 
-void print_info(sensor::TemperatureHumiditySensor& ws,
-                sensor::LightSensor& light, sensor::SoilSensor& soil,
+void print_info(device::TemperatureHumiditySensor& ws,
+                device::LightSensor& light, device::SoilSensor& soil,
                 bool show_version) {
     try {
-        const sensor::TemperatureHumiditySensor::Calibration c =
+        const device::TemperatureHumiditySensor::Calibration c =
             ws.read_calibration();
         std::printf("[INFO] TAS-WS calibration: humidity_raw=%u temperature_raw=%u\n",
                     (unsigned)c.humidity, (unsigned)c.temperature);
@@ -279,7 +279,7 @@ void print_info(sensor::TemperatureHumiditySensor& ws,
     }
 
     try {
-        const sensor::SoilSensor::DeviceConfig c = soil.read_device_config();
+        const device::SoilSensor::DeviceConfig c = soil.read_device_config();
         std::printf("[INFO] SOIL config: address=0x%02X baud=%d parity=%s "
                     "data_bits=%d stop_bits=%d\n",
                     (unsigned)c.address, c.baudrate, parity_name(c.parity),
@@ -289,7 +289,7 @@ void print_info(sensor::TemperatureHumiditySensor& ws,
     }
 
     try {
-        const sensor::SoilSensor::AnalogRange r = soil.read_analog_range();
+        const device::SoilSensor::AnalogRange r = soil.read_analog_range();
         std::printf("[INFO] SOIL analog range: temperature=%.1f..%.1f C  "
                     "humidity=%.1f..%.1f %%\n",
                     r.temperature_low_c, r.temperature_high_c,
@@ -300,18 +300,18 @@ void print_info(sensor::TemperatureHumiditySensor& ws,
 
     if (show_version) {
         std::printf("[VERSION] note: special command FE FE FE 04 11 9F has no "
-                    "slave address; keep only ONE sensor on the bus\n");
+                    "slave address; keep only ONE device on the bus\n");
         try {
-            const sensor::VersionInfo v = ws.read_version();
+            const device::VersionInfo v = ws.read_version();
             std::printf("[VERSION] TAS-WS  raw=(%s) text=\"%s\"\n",
-                        sensor::to_hex(v.raw).c_str(), v.text.c_str());
+                        device::to_hex(v.raw).c_str(), v.text.c_str());
         } catch (const std::exception& e) {
             std::printf("[VERSION] TAS-WS  ERROR: %s\n", e.what());
         }
         try {
-            const sensor::VersionInfo v = light.read_version();
+            const device::VersionInfo v = light.read_version();
             std::printf("[VERSION] TAS-GZ  raw=(%s) text=\"%s\"\n",
-                        sensor::to_hex(v.raw).c_str(), v.text.c_str());
+                        device::to_hex(v.raw).c_str(), v.text.c_str());
         } catch (const std::exception& e) {
             std::printf("[VERSION] TAS-GZ  ERROR: %s\n", e.what());
         }
@@ -331,13 +331,13 @@ int main(int argc, char** argv) {
     }
 
     try {
-        const sensor::Config cfg = make_config(opt);
-        sensor::Bus bus(cfg);
+        const device::Config cfg = make_config(opt);
+        device::Bus bus(cfg);
 
         // 地址按项目约定 01 / 02 / 03；可在构造函数里传其他地址
-        sensor::TemperatureHumiditySensor ws(bus, opt.ws_address);
-        sensor::LightSensor light(bus, opt.gz_address);
-        sensor::SoilSensor soil(bus, opt.soil_address);
+        device::TemperatureHumiditySensor ws(bus, opt.ws_address);
+        device::LightSensor light(bus, opt.gz_address);
+        device::SoilSensor soil(bus, opt.soil_address);
 
         std::printf("port=%s baud=%d timeout=%dms retries=%d addresses: ws=0x%02X "
                     "gz=0x%02X soil=0x%02X\n",
@@ -354,7 +354,7 @@ int main(int argc, char** argv) {
         }
 
         if (opt.set_soil_range) {
-            sensor::SoilSensor::AnalogRange r;
+            device::SoilSensor::AnalogRange r;
             r.temperature_low_c = opt.soil_temp_low;
             r.temperature_high_c = opt.soil_temp_high;
             r.humidity_low_pct = opt.soil_hum_low;
@@ -384,8 +384,8 @@ int main(int argc, char** argv) {
                         opt.broadcast ? " (broadcast 0x00, no reply)" : "");
             std::printf("[SET] reopen bus with: --baud %d (serial 8%s%d)\n",
                         opt.soil_baud,
-                        opt.soil_parity == sensor::Parity::Odd ? "O"
-                        : opt.soil_parity == sensor::Parity::Even ? "E" : "N",
+                        opt.soil_parity == device::Parity::Odd ? "O"
+                        : opt.soil_parity == device::Parity::Even ? "E" : "N",
                         opt.soil_stop_bits);
             return 0;  // 串口参数已变，当前总线仍为旧参数，退出让用户重连
         }

@@ -1,4 +1,4 @@
-// sensor_soil.cpp - 土壤温湿度/电导率/氮磷钾/pH 传感器（RS485 Modbus-RTU）
+// device_soil.cpp - 土壤温湿度/电导率/氮磷钾/pH 传感器（RS485 Modbus-RTU）
 //
 // 协议（说明书 V2.1 §7.2 / 寄存器表）:
 //   实时数据（0x0000 起 8 个保持寄存器，功能码 03）:
@@ -18,11 +18,11 @@
 //     0x00BF 温度低值, 0x00C0 温度高值, 0x00C1 湿度低值, 0x00C2 湿度高值
 //     例: 0xFE70 = -400 -> -40.0℃, 0x0258 = 600 -> 60.0℃
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
 #include <cmath>
 
-namespace sensor {
+namespace device {
 
 constexpr uint16_t SoilSensor::kRegDataStart;
 constexpr uint16_t SoilSensor::kRegDataCount;
@@ -260,4 +260,4 @@ uint8_t SoilSensor::address() const {
     return address_;
 }
 
-}  // namespace sensor
+}  // namespace device

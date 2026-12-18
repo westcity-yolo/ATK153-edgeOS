@@ -1,5 +1,5 @@
 // modbus_rtu.cpp - RS485 + Modbus-RTU 主站实现（CRC16 / 超时重试 / 广播 / 异常码）
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
 #include "serial_port.hpp"
 
@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace sensor {
+namespace device {
 
 // ---------------------------------------------------------------------------
 // CRC16 (Modbus) 与文本工具
@@ -482,4 +482,4 @@ VersionInfo query_firmware_version(Bus& bus) {
     return info;
 }
 
-}  // namespace sensor
+}  // namespace device

@@ -1,4 +1,4 @@
-// sensor_ws.cpp - 塔石壁挂式王字壳温湿度传感器 TAS-WS（RS485 Modbus-RTU）
+// device_ws.cpp - 塔石壁挂式王字壳温湿度传感器 TAS-WS（RS485 Modbus-RTU）
 //
 // 协议（说明书 V1.6 §4.3 / §6.1~6.5）:
 //   寄存器 0x0000: 湿度，无符号，单位 0.1 %RH（0~100%），功能码 03/04
@@ -11,9 +11,9 @@
 //   应答: [addr] 03 04 [湿度高 湿度低 温度高 温度低] CRC
 //   例: 01 03 04 02 92 FF 9B 5A 3D -> 湿度 65.8%，温度 -10.1℃
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
-namespace sensor {
+namespace device {
 
 constexpr uint16_t TemperatureHumiditySensor::kRegHumidity;
 constexpr uint16_t TemperatureHumiditySensor::kRegTemperature;
@@ -107,4 +107,4 @@ uint8_t TemperatureHumiditySensor::address() const {
     return address_;
 }
 
-}  // namespace sensor
+}  // namespace device

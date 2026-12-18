@@ -1,6 +1,6 @@
 // main.cpp - ATK153-edgeOS 业务程序入口（毕业设计业务逻辑从这里开始写）
 //
-// SDK 为 C++ 接口（libsensor.a / libyolo.a），入口文件使用 main.cpp。
+// SDK 为 C++ 接口（libdevice.a / libyolo.a），入口文件使用 main.cpp。
 // 当前入口只负责两件事：
 //   1. 解析命令行参数，按参数打开 RS485 总线并加载 YOLO 模型（资源初始化）
 //   2. 进入主循环，预留业务步骤 step()，退出时由 RAII 自动释放资源
@@ -20,7 +20,7 @@
 //   --interval MS    主循环间隔毫秒（默认 1000）
 //   -h, --help       显示帮助
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 #include <yolo/yolo.hpp>
 
 #include <chrono>
@@ -114,15 +114,15 @@ class EdgeApp {
 public:
     explicit EdgeApp(const Options& opt) : opt_(opt) {}
 
-    // 打开 RS485 总线并加载模型，失败抛 sensor::Error / yolo::Error
+    // 打开 RS485 总线并加载模型，失败抛 device::Error / yolo::Error
     void init() {
-        sensor::Config scfg;
+        device::Config scfg;
         scfg.port = opt_.port;
-        bus_.reset(new sensor::Bus(scfg));
+        bus_.reset(new device::Bus(scfg));
 
-        ws_.reset(new sensor::TemperatureHumiditySensor(*bus_));
-        light_.reset(new sensor::LightSensor(*bus_));
-        soil_.reset(new sensor::SoilSensor(*bus_));
+        ws_.reset(new device::TemperatureHumiditySensor(*bus_));
+        light_.reset(new device::LightSensor(*bus_));
+        soil_.reset(new device::SoilSensor(*bus_));
 
         yolo::Config ycfg = yolo::Config::from_model(opt_.model, yolo::ModelType::Auto);
         ycfg.input_size = opt_.input_size;
@@ -175,10 +175,10 @@ private:
     }
 
     Options opt_;
-    std::unique_ptr<sensor::Bus> bus_;
-    std::unique_ptr<sensor::TemperatureHumiditySensor> ws_;
-    std::unique_ptr<sensor::LightSensor> light_;
-    std::unique_ptr<sensor::SoilSensor> soil_;
+    std::unique_ptr<device::Bus> bus_;
+    std::unique_ptr<device::TemperatureHumiditySensor> ws_;
+    std::unique_ptr<device::LightSensor> light_;
+    std::unique_ptr<device::SoilSensor> soil_;
     std::unique_ptr<yolo::Detector> detector_;
 };
 

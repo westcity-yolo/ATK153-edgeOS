@@ -1,4 +1,4 @@
-// sensor_gz.cpp - 塔石壁挂式王字壳光照传感器 TAS-GZ（RS485 Modbus-RTU）
+// device_gz.cpp - 塔石壁挂式王字壳光照传感器 TAS-GZ（RS485 Modbus-RTU）
 //
 // 协议（说明书 V1.7 §4.3 / §6.1~6.2）:
 //   寄存器 0x0007: 光照强度，无符号 16 位，单位 LUX（0~65535），功能码 03/04
@@ -8,9 +8,9 @@
 //   应答: [addr] 03 02 [光照高 光照低] CRC
 //   例: 01 03 02 02 8F F8 80 -> 0x028F = 655 LUX
 
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
-namespace sensor {
+namespace device {
 
 constexpr uint16_t LightSensor::kRegIlluminance;
 
@@ -39,4 +39,4 @@ uint8_t LightSensor::address() const {
     return address_;
 }
 
-}  // namespace sensor
+}  // namespace device

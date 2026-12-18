@@ -8,35 +8,35 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ---------------------------------------------------------------------------
 # 顶层开关
 #   EDGE_ENABLE_YOLO   : 视觉检测库 libyolo.a（ncnn / mnn / dnn 三后端）
-#   EDGE_ENABLE_SENSOR : RS485 传感器 / 继电器库 libsensor.a（无外部依赖）
-#   EDGE_BUILD_TESTS   : 测试程序 yolo_test / sensor_test / relay_test
+#   EDGE_ENABLE_DEVICE : RS485 传感器 / 继电器库 libdevice.a（无外部依赖）
+#   EDGE_BUILD_TESTS   : 测试程序 yolo_test / device_test / relay_test
 #   EDGE_BUILD_APP     : 业务入口 edge_app（需两个库都启用）
 # ---------------------------------------------------------------------------
 option(EDGE_ENABLE_YOLO   "Build YOLO detection library (libyolo.a)" ON)
-option(EDGE_ENABLE_SENSOR "Build RS485 sensor & relay library (libsensor.a)" ON)
-option(EDGE_BUILD_TESTS   "Build test programs (yolo_test / sensor_test / relay_test)" ON)
+option(EDGE_ENABLE_DEVICE "Build RS485 device & relay library (libdevice.a)" ON)
+option(EDGE_BUILD_TESTS   "Build test programs (yolo_test / device_test / relay_test)" ON)
 option(EDGE_BUILD_APP     "Build main application (edge_app)" ON)
 
 # ===========================================================================
-# 模块 1: RS485 传感器 / 继电器库 libsensor.a
+# 模块 1: RS485 传感器 / 继电器库 libdevice.a
 #   依赖: 无第三方库（POSIX termios / Windows COM）
 # ===========================================================================
-if(EDGE_ENABLE_SENSOR)
-    add_library(sensor STATIC
+if(EDGE_ENABLE_DEVICE)
+    add_library(device STATIC
         src/serial_port.cpp
         src/modbus_rtu.cpp
-        src/sensor_ws.cpp
-        src/sensor_gz.cpp
-        src/sensor_soil.cpp
+        src/device_ws.cpp
+        src/device_gz.cpp
+        src/device_soil.cpp
         src/relay_module.cpp
     )
-    target_include_directories(sensor
+    target_include_directories(device
         PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/include
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
     if(NOT WIN32)
         find_package(Threads REQUIRED)
-        target_link_libraries(sensor PUBLIC Threads::Threads)
+        target_link_libraries(device PUBLIC Threads::Threads)
     endif()
 endif()
 
@@ -128,15 +128,15 @@ endif()
 # ===========================================================================
 # 业务入口: edge_app（main.cpp）
 # ===========================================================================
-if(EDGE_BUILD_APP AND EDGE_ENABLE_YOLO AND EDGE_ENABLE_SENSOR)
+if(EDGE_BUILD_APP AND EDGE_ENABLE_YOLO AND EDGE_ENABLE_DEVICE)
     add_executable(edge_app main.cpp)
-    target_link_libraries(edge_app PRIVATE sensor yolo)
+    target_link_libraries(edge_app PRIVATE device yolo)
 endif()
 
 # ===========================================================================
 # 测试程序: test/
 #   yolo_test   - YOLOv8n / YOLO11n / YOLO26n × ncnn / mnn / dnn 全矩阵测试
-#   sensor_test - 三路 RS485 传感器测试（原 sensor_demo）
+#   device_test - 三路 RS485 传感器测试（原 device_demo）
 #   relay_test  - Modbus 继电器模块测试（8 路继电器 + 8 路光耦，前 4 路可用）
 # ===========================================================================
 if(EDGE_BUILD_TESTS)
@@ -144,10 +144,10 @@ if(EDGE_BUILD_TESTS)
         add_executable(yolo_test test/yolo_test.cpp)
         target_link_libraries(yolo_test PRIVATE yolo)
     endif()
-    if(EDGE_ENABLE_SENSOR)
-        add_executable(sensor_test test/sensor_test.cpp)
-        target_link_libraries(sensor_test PRIVATE sensor)
+    if(EDGE_ENABLE_DEVICE)
+        add_executable(device_test test/device_test.cpp)
+        target_link_libraries(device_test PRIVATE device)
         add_executable(relay_test test/relay_test.cpp)
-        target_link_libraries(relay_test PRIVATE sensor)
+        target_link_libraries(relay_test PRIVATE device)
     endif()
 endif()

@@ -5,9 +5,9 @@
 | 模块 | 库 | 依赖 | 职责 |
 |---|---|---|---|
 | YOLO 检测 | `libyolo.a` | OpenCV（core/imgproc/imgcodecs）+ ncnn / MNN | YOLOv8 / YOLO11 / YOLO26，统一前处理、推理、后处理与绘制 |
-| RS485 传感器 / 继电器 | `libsensor.a` | 无第三方依赖（POSIX termios / Windows COM） | 温湿度 TAS-WS、光照 TAS-GZ、土壤多参数传感器 + Modbus 继电器模块的读写与配置 |
+| RS485 传感器 / 继电器 | `libdevice.a` | 无第三方依赖（POSIX termios / Windows COM） | 温湿度 TAS-WS、光照 TAS-GZ、土壤多参数传感器 + Modbus 继电器模块的读写与配置 |
 
-对外只暴露两个头文件：`include/yolo/yolo.hpp`、`include/sensor/sensor.hpp`。
+对外只暴露两个头文件：`include/yolo/yolo.hpp`、`include/device/device.hpp`。
 
 ## 工程结构
 
@@ -16,21 +16,21 @@ ATK153-edgeOS/
 ├── main.cpp                       # 业务入口 edge_app（资源初始化 + 主循环骨架，业务逻辑写在 step()）
 ├── include/
 │   ├── yolo/yolo.hpp              # YOLO 公共 API
-│   └── sensor/sensor.hpp          # 传感器公共 API
+│   └── device/device.hpp          # 传感器公共 API
 ├── src/
 │   ├── yolo.cpp / yolo_ops.cpp / yolo_draw.cpp / yolo_internal.hpp
 │   ├── yolo_ncnn.cpp / yolo_mnn.cpp / yolo_dnn.cpp        # 各框架纯推理后端
 │   ├── serial_port.hpp / serial_port.cpp                  # 串口封装
 │   ├── modbus_rtu.cpp                                     # Modbus-RTU 主站（01/02/03/04/05/06/0F/10、广播、CRC）
-│   ├── sensor_ws.cpp / sensor_gz.cpp / sensor_soil.cpp    # 三款传感器驱动
+│   ├── device_ws.cpp / device_gz.cpp / device_soil.cpp    # 三款传感器驱动
 │   ├── relay_module.cpp                                   # Modbus 继电器驱动（8 路继电器 + 8 路光耦）
 ├── test/
 │   ├── yolo_test.cpp              # YOLO 全矩阵测试：YOLOv8n/YOLO11n/YOLO26n × ncnn/mnn/dnn（9 组）
-│   ├── sensor_test.cpp            # 三路 RS485 传感器测试（采集、参数、校准、版本号）
+│   ├── device_test.cpp            # 三路 RS485 传感器测试（采集、参数、校准、版本号）
 │   └── relay_test.cpp             # 继电器模块测试（状态、开关、闪闭/闪断、地址/波特率）
 ├── scripts/
 │   ├── build_arm.sh               # 一键 ARM 交叉编译
-│   └── build_sensor.sh            # 主机端只编译传感器/继电器库与 sensor_test / relay_test
+│   └── build_device.sh            # 主机端只编译传感器/继电器库与 device_test / relay_test
 ├── cmake/arm-linux-gnueabihf.cmake
 └── CMakeLists.txt
 ```
@@ -44,8 +44,8 @@ ATK153-edgeOS/
 # 指定依赖目录 / 工具链
 DEPS_ROOT=/opt/edge_deps ARM_TOOLCHAIN_DIR=/opt/toolchain/bin ./scripts/build_arm.sh
 
-# 主机端只编译传感器/继电器库与 sensor_test、relay_test（无需 OpenCV）
-./scripts/build_sensor.sh
+# 主机端只编译传感器/继电器库与 device_test、relay_test（无需 OpenCV）
+./scripts/build_device.sh
 ```
 
 手动 cmake（等价于脚本）：
@@ -58,9 +58,9 @@ cmake -B build-arm -S . -DCMAKE_TOOLCHAIN_FILE=cmake/arm-linux-gnueabihf.cmake \
 cmake --build build-arm -j8
 ```
 
-`build-arm/` 产物：`libyolo.a`、`libsensor.a`、`edge_app`、`yolo_test`、`sensor_test`、`relay_test`。
+`build-arm/` 产物：`libyolo.a`、`libdevice.a`、`edge_app`、`yolo_test`、`device_test`、`relay_test`。
 
-开关：`EDGE_ENABLE_YOLO`、`EDGE_ENABLE_SENSOR`、`EDGE_BUILD_TESTS`、`EDGE_BUILD_APP`；
+开关：`EDGE_ENABLE_YOLO`、`EDGE_ENABLE_DEVICE`、`EDGE_BUILD_TESTS`、`EDGE_BUILD_APP`；
 后端可单独关闭：`YOLO_ENABLE_NCNN=OFF`、`YOLO_ENABLE_MNN=OFF`、`YOLO_ENABLE_DNN=OFF`。
 
 ### 第三方依赖（交叉编译产物，不随仓库提交）
@@ -122,17 +122,17 @@ adb shell "/mnt/UDISK/yolo_test --out-dir /mnt/UDISK/test_out"      # 保存 9 �
 
 参数：`--models-dir --image --out-dir --conf --nms --threads --input --bench`。
 
-### 2. 传感器测试 `sensor_test`
+### 2. 传感器测试 `device_test`
 
 ```sh
-/mnt/UDISK/sensor_test --port /dev/ttyAS5                  # 采集三路传感器
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --info           # 校准值 / 土壤设备参数 / 模拟量量程
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --loop 0 --interval 2000
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --version        # 版本号（总线上只留一台设备）
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --set-ws-calib 0 0
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --set-soil-range -40 60 0 100
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --set-soil-addr 3
-/mnt/UDISK/sensor_test --port /dev/ttyAS5 --set-soil-serial 9600 none 8 1 --broadcast
+/mnt/UDISK/device_test --port /dev/ttyAS5                  # 采集三路传感器
+/mnt/UDISK/device_test --port /dev/ttyAS5 --info           # 校准值 / 土壤设备参数 / 模拟量量程
+/mnt/UDISK/device_test --port /dev/ttyAS5 --loop 0 --interval 2000
+/mnt/UDISK/device_test --port /dev/ttyAS5 --version        # 版本号（总线上只留一台设备）
+/mnt/UDISK/device_test --port /dev/ttyAS5 --set-ws-calib 0 0
+/mnt/UDISK/device_test --port /dev/ttyAS5 --set-soil-range -40 60 0 100
+/mnt/UDISK/device_test --port /dev/ttyAS5 --set-soil-addr 3
+/mnt/UDISK/device_test --port /dev/ttyAS5 --set-soil-serial 9600 none 8 1 --broadcast
 ```
 
 参数：`--port --baud --timeout --retries --frame-delay --ws-addr --gz-addr --soil-addr --loop --interval --info --version --broadcast --set-ws-calib --set-soil-range --set-soil-addr --set-soil-serial`。
@@ -188,27 +188,27 @@ yolo::Result r = det->predict(img);
 cv::imwrite("result.jpg", yolo::annotate(img, r, "ncnn"));
 ```
 
-### 传感器与继电器（`#include <sensor/sensor.hpp>`）
+### 传感器与继电器（`#include <device/device.hpp>`）
 
 默认串口参数 9600, 8, N, 1；本项目地址约定：温湿度 `0x01`、光照 `0x02`、土壤 `0x03`。
 
 ```cpp
-#include <sensor/sensor.hpp>
+#include <device/device.hpp>
 
-sensor::Config cfg;
+device::Config cfg;
 cfg.port = "/dev/ttyAS5";            // Windows: "COM3"
 cfg.timeout_ms = 500;
 cfg.retries = 2;
 cfg.inter_frame_delay_ms = 10;
 
-sensor::Bus bus(cfg);                // 失败抛 sensor::Error
-sensor::TemperatureHumiditySensor ws(bus, 0x01);
-sensor::LightSensor               light(bus, 0x02);
-sensor::SoilSensor                soil(bus, 0x03);
+device::Bus bus(cfg);                // 失败抛 device::Error
+device::TemperatureHumiditySensor ws(bus, 0x01);
+device::LightSensor               light(bus, 0x02);
+device::SoilSensor                soil(bus, 0x03);
 
-sensor::TemperatureHumidity th = ws.read();      // temperature_c / humidity_pct
-sensor::Light l = light.read();                  // lux
-sensor::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/K/pH
+device::TemperatureHumidity th = ws.read();      // temperature_c / humidity_pct
+device::Light l = light.read();                  // lux
+device::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/K/pH
 ```
 
 - `Bus`：`read_holding_registers`（03）、`read_input_registers`（04）、
@@ -222,11 +222,11 @@ sensor::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/
 - `SoilSensor`：`read`、`read_analog_range` / `set_analog_range`、`read_device_config`、
   `set_address` / `set_baudrate` / `set_parity` / `set_data_bits` / `set_stop_bits` /
   `set_serial_config`（均支持 broadcast）
-- 工具：`sensor::modbus_crc16`、`sensor::to_hex`、`sensor::query_firmware_version(bus)`
+- 工具：`device::modbus_crc16`、`device::to_hex`、`device::query_firmware_version(bus)`
 
 ```cpp
 // 继电器模块（默认地址 0x04，硬件仅前 4 路可用；地址与可用路数均可配置）
-sensor::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 4)
+device::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 4)
 std::vector<bool> states = relay.read_relays(); // 读前 4 路状态
 relay.relay_on(1);                              // 手动闭合 #1（通道 1..channel_count）
 relay.relay_off(1);
@@ -234,7 +234,7 @@ relay.relay_all_on();                           // 前 4 路全开（写入 chan
 relay.relay_all_off();
 relay.flash_close(1, 2000);                     // 闪闭: 闭合 2s 后自动断开
 relay.flash_open(1, 3000);                      // 闪断: 断开 3s 后自动闭合
-sensor::RelayModule::Optocouplers op = relay.read_optocouplers(); // 8 路光耦
+device::RelayModule::Optocouplers op = relay.read_optocouplers(); // 8 路光耦
 relay.read_address();                           // 0x04（固定用从机地址 0x00 读取）
 relay.set_address(4);                           // 改地址后对象 address() 同步更新
 relay.read_baudrate();                          // 4800 / 9600 / 19200
