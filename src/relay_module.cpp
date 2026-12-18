@@ -146,9 +146,8 @@ void RelayModule::relay_off(uint8_t channel) {
 }
 
 void RelayModule::relay_all_on() {
-    // FC0F 固定写 8 路线圈：仅前 channel_count 路置 1，未用通道保持断开(0)
-    std::vector<bool> values(kRelayMaxChannels, false);
-    std::fill(values.begin(), values.begin() + channel_count_, true);
+    // 手册 FC0F 全开命令固定 8 路全 1（数据字节 0xFF）；硬件实际只接了前 4 路
+    const std::vector<bool> values(kRelayMaxChannels, true);
     bus_.write_coils(address_, kRelayStartCoil, values);
 }
 
