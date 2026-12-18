@@ -230,7 +230,7 @@ device::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 4)
 std::vector<bool> states = relay.read_relays(); // 读前 4 路状态
 relay.relay_on(1);                              // 手动闭合 #1（通道 1..channel_count）
 relay.relay_off(1);
-relay.relay_all_on();                           // 前 4 路全开（写入 channel_count 路）
+relay.relay_all_on();                           // 前 4 路全开（总线固定 8 路帧，仅前 channel_count 路置 1）
 relay.relay_all_off();
 relay.flash_close(1, 2000);                     // 闪闭: 闭合 2s 后自动断开
 relay.flash_open(1, 3000);                      // 闪断: 断开 3s 后自动闭合
@@ -241,6 +241,7 @@ relay.read_baudrate();                          // 4800 / 9600 / 19200
 relay.set_baudrate(9600);                       // 改后需断电重启并按新波特率重连
 ```
 
+- 模块固件按 8 路设计：FC01/FC0F 总线下发和应答固定 8 路线圈（只发 4 路会被忽略），驱动只暴露前 channel_count 路（默认 4），未用通道写 0。
 - `RelayModule`：`read_relays`、`read_relay`、`set_relay` / `relay_on` / `relay_off`、
   `relay_all_on` / `relay_all_off`、`read_optocouplers`、`flash_close` / `flash_open`、
   `read_address` / `set_address`、`read_baudrate` / `set_baudrate`

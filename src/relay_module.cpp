@@ -117,17 +117,19 @@ void RelayModule::check_channel(uint8_t channel) const {
 // 继电器（手动模式）
 // ---------------------------------------------------------------------------
 
+// 模块固件按 8 路设计：FC01/FC0F 必须下发 8 路线圈帧，少发（如 4 路）会被忽略不应答。
+// 上层只暴露前 channel_count 路（默认 4 路可用），应答里多余的位直接丢弃。
 std::vector<bool> RelayModule::read_relays() {
-    return bus_.read_coils(address_, kRelayStartCoil, channel_count_);
+    const std::vector<bool> all =
+        bus_.read_coils(address_, kRelayStartCoil, kRelayMaxChannels);
+    if (all.size() < channel_count_)
+        throw Error("relay: reply has fewer coils than configured");
+    return std::vector<bool>(all.begin(), all.begin() + channel_count_);
 }
 
 bool RelayModule::read_relay(uint8_t channel) {
     check_channel(channel);
-    const std::vector<bool> values = bus_.read_coils(
-        address_, (uint16_t)(kRelayStartCoil + channel - 1), 1);
-    if (values.size() != 1)
-        throw Error("relay: unexpected coil count in reply");
-    return values[0];
+    return read_relays()[channel - 1];
 }
 
 void RelayModule::set_relay(uint8_t channel, bool on) {
@@ -144,12 +146,14 @@ void RelayModule::relay_off(uint8_t channel) {
 }
 
 void RelayModule::relay_all_on() {
-    const std::vector<bool> values(channel_count_, true);
+    // FC0F 固定写 8 路线圈：仅前 channel_count 路置 1，未用通道保持断开(0)
+    std::vector<bool> values(kRelayMaxChannels, false);
+    std::fill(values.begin(), values.begin() + channel_count_, true);
     bus_.write_coils(address_, kRelayStartCoil, values);
 }
 
 void RelayModule::relay_all_off() {
-    const std::vector<bool> values(channel_count_, false);
+    const std::vector<bool> values(kRelayMaxChannels, false);
     bus_.write_coils(address_, kRelayStartCoil, values);
 }
 
