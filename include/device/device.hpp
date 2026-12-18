@@ -323,8 +323,7 @@ private:
 //
 // 本项目硬件配置:
 //   - 模块地址已改为 0x04（出厂默认 0xFF；避开传感器地址 01/02/03）
-//   - 只有前 4 路继电器可用，可用路数由构造参数 channel_count 配置（默认 4）
-//   - 继电器通道号从 1 开始，范围 1..channel_count
+//   - 按手册 8 路完整处理：继电器状态/光耦全部 8 路读出，通道号从 1 开始（1..8）
 //
 // 寄存器/线圈（手册）:
 //   线圈 0x0000~0x0007      #1~#8 继电器: 0=断开 1=闭合（FC01/05/0F）
@@ -338,7 +337,7 @@ private:
 //       寄存器 2: 延时 0x0001~0xFFFF，单位 0.1s
 // ---------------------------------------------------------------------------
 constexpr uint8_t kDefaultRelayAddress = 0x04;     // 本项目已改好的地址
-constexpr uint8_t kDefaultRelayChannels = 4;       // 仅前 4 路继电器可用
+constexpr uint8_t kDefaultRelayChannels = 8;       // 手册 8 路
 
 class RelayModule {
 public:
@@ -358,7 +357,7 @@ public:
         std::vector<bool> high;  // 换算结果: true=高电平
     };
 
-    // address: 模块地址（1..247）；channel_count: 可用继电器路数（1..8，默认 4）
+    // address: 模块地址（1..247）；channel_count: 继电器路数（1..8，默认 8）
     explicit RelayModule(Bus& bus,
                          uint8_t address = kDefaultRelayAddress,
                          uint8_t channel_count = kDefaultRelayChannels);
@@ -367,9 +366,7 @@ public:
     uint8_t channel_count() const;
 
     // ---- 继电器（手动模式，通道号 1..channel_count）----
-    // 注意: 模块固件按 8 路设计，读线圈 FC01 固定读 8 路（只读 4 路会被忽略不应答）；
-    //       本类只暴露前 channel_count 路（默认 4），应答多余位丢弃。
-    // 读全部可用通道状态（线圈 0x0000 起固定读 8 路，取前 channel_count 位）
+    // 读全部 8 路继电器状态（FC01 固定读 8 路线圈，完整返回 8 位，不做裁剪）
     std::vector<bool> read_relays();
     // 读单路状态（内部按 8 路帧读，取对应位）
     bool read_relay(uint8_t channel);

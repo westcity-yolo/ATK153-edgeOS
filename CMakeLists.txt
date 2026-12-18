@@ -137,7 +137,7 @@ endif()
 # 测试程序: test/
 #   yolo_test   - YOLOv8n / YOLO11n / YOLO26n × ncnn / mnn / dnn 全矩阵测试
 #   device_test - 三路 RS485 传感器测试（原 device_demo）
-#   relay_test  - Modbus 继电器模块测试（8 路继电器 + 8 路光耦，前 4 路可用）
+#   relay_test  - Modbus 继电器模块测试（8 路继电器 + 8 路光耦）
 # ===========================================================================
 if(EDGE_BUILD_TESTS)
     if(EDGE_ENABLE_YOLO)

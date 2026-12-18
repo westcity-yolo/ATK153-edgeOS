@@ -1,8 +1,8 @@
 // ============================================================================
 // relay_test.cpp - Modbus 继电器模块（8 路继电器 + 8 路光耦）完整示例
 //
-// 本项目配置：模块地址已改为 0x04（出厂 0xFF），仅前 4 路继电器可用；
-// 可用路数用 --channels 配置（默认 4，最大 8），通道号从 1 开始。
+// 本项目配置：模块地址已改为 0x04（出厂 0xFF），按手册 8 路完整处理；
+// 路数用 --channels 配置（默认 8，最大 8），通道号从 1 开始。
 //
 // 编译: ./scripts/build_device.sh（主机） 或 ./scripts/build_arm.sh（ARM 板端）
 // 运行（板端 RS485 节点 /dev/ttyAS5）:
@@ -66,7 +66,7 @@ struct Options {
     int retries = 2;
     int frame_delay_ms = 5;
     uint8_t relay_address = device::kDefaultRelayAddress;  // 0x04
-    int channels = device::kDefaultRelayChannels;          // 4（仅前 4 路可用）
+    int channels = device::kDefaultRelayChannels;          // 8
     int loops = 1;          // 0 = 无限循环
     int interval_ms = 1000;
     std::vector<Action> actions;
@@ -81,7 +81,7 @@ void print_usage(const char* program) {
         "  --retries <n>       失败重试次数，默认 2\n"
         "  --frame-delay <ms>  帧间空闲延时，默认 5（干扰大时加大到 20~50）\n"
         "  --addr <n>          继电器模块地址，默认 0x04（支持 1 或 0x04）\n"
-        "  --channels <n>      可用继电器路数（硬件仅前 4 路，默认 4，最大 8）\n"
+        "  --channels <n>      继电器路数（默认 8，最大 8）\n"
         "  --loop <n>          动作执行轮数，默认 1；0 = 无限循环\n"
         "  --interval <ms>     每轮间隔毫秒，默认 1000\n"
         "\n动作（按命令行顺序执行；不指定动作时默认 --status）:\n"

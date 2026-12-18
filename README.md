@@ -140,15 +140,15 @@ adb shell "/mnt/UDISK/yolo_test --out-dir /mnt/UDISK/test_out"      # 保存 9 �
 ### 3. 继电器模块测试 `relay_test`
 
 Modbus 继电器模块（8 路继电器 + 8 路光耦输入，手册《Modbus继电器模块详细说明》）。
-本项目模块地址已改为 `0x04`（出厂 `0xFF`），**只有前 4 路继电器可用**；
-`--channels` 可配置可用路数（默认 4，最大 8），通道号从 1 开始。
+本项目模块地址已改为 `0x04`（出厂 `0xFF`），按手册 8 路完整处理；
+`--channels` 默认 8（最大 8），通道号从 1 开始，状态完整输出 8 路。
 
 ```sh
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --status              # 读继电器 + 光耦状态
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --on 1                # 手动模式闭合 #1
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --off 1               # 手动模式断开 #1
-/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-on              # 前 4 路全开（逐路 FC05）
-/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-off             # 前 4 路全关
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-on              # 8 路全开（逐路 FC05）
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-off             # 8 路全关
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --flash-close 1 2000  # 闪闭: #1 闭合 2s 后自动断开
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --flash-open 1 3000   # 闪断: #1 断开 3s 后自动闭合
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --info                # 读设备地址与波特率
@@ -225,12 +225,12 @@ device::Soil s = soil.read();                    // 温度/湿度/EC/盐分/N/P/
 - 工具：`device::modbus_crc16`、`device::to_hex`、`device::query_firmware_version(bus)`
 
 ```cpp
-// 继电器模块（默认地址 0x04，硬件仅前 4 路可用；地址与可用路数均可配置）
-device::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 4)
-std::vector<bool> states = relay.read_relays(); // 读前 4 路状态
+// 继电器模块（默认地址 0x04，8 路继电器 + 8 路光耦；地址与路数可配置）
+device::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 8)
+std::vector<bool> states = relay.read_relays(); // 读 8 路状态
 relay.relay_on(1);                              // 手动闭合 #1（通道 1..channel_count）
 relay.relay_off(1);
-relay.relay_all_on();                           // 前 4 路全开（逐路 FC05，同手册指令 1）
+relay.relay_all_on();                           // 8 路全开（逐路 FC05，同手册指令 1）
 relay.relay_all_off();
 relay.flash_close(1, 2000);                     // 闪闭: 闭合 2s 后自动断开
 relay.flash_open(1, 3000);                      // 闪断: 断开 3s 后自动闭合
@@ -241,11 +241,11 @@ relay.read_baudrate();                          // 4800 / 9600 / 19200
 relay.set_baudrate(9600);                       // 改后需断电重启并按新波特率重连
 ```
 
-- 模块固件按 8 路设计：读线圈 FC01 固定读 8 路（只读 4 路会被忽略），驱动只取前 channel_count 路（默认 4）；全开/全关按手册指令 1/2 逐路下发 FC05（实测该模块不应答 FC0F）。
+- 模块按手册 8 路完整处理：FC01 固定读 8 路并完整返回 8 位；全开/全关按手册指令 1/2 逐路下发 FC05（实测该模块不应答 FC0F）。
 - `RelayModule`：`read_relays`、`read_relay`、`set_relay` / `relay_on` / `relay_off`、
   `relay_all_on` / `relay_all_off`、`read_optocouplers`、`flash_close` / `flash_open`、
   `read_address` / `set_address`、`read_baudrate` / `set_baudrate`
-- 通道号从 1 开始；默认 `channel_count = 4`（仅前 4 路可用），构造参数可配置为 1..8
+- 通道号从 1 开始；默认 `channel_count = 8`，构造参数可配置为 1..8
 - 寄存器要点：线圈 `0x0000~0x0007` 对应 #1~#8，离散输入 `0x0000~0x0007` 对应 #1~#8 光耦（原始位 0=高电平, 1=低电平）；
   闪闭/闪断寄存器 `0x0003 + (channel-1)*5`（模式 `0x0004`=闪闭 / `0x0002`=闪断，延时单位 0.1s）
 - 手册写波特率用寄存器 `0x03E9`、读示例用 `0x03E8`，`read_baudrate()` 两个地址都会尝试
@@ -259,5 +259,5 @@ relay.set_baudrate(9600);                       // 改后需断电重启并按�
 
 - RS485 节点为 `/dev/ttyAS5`（不是 `/dev/ttyS5`）；rootfs 只读，可执行文件放 `/mnt/UDISK` 运行
 - 镜像 `/opt/yolo/` 已内置 `bus.jpg` 与三套示例模型（`ncnn/yolov8n.*`、`mnn/yolo11n.mnn`、`opencv_dnn/yolo26n.onnx`）
-- 继电器模块地址 `0x04`，与三个传感器同挂 `/dev/ttyAS5`；本项目只有前 4 路继电器可用（`--channels 4`）
+- 继电器模块地址 `0x04`，与三个传感器同挂 `/dev/ttyAS5`（8 路继电器 + 8 路光耦）
 - 建议各模块电源地与板子 GND 共地，总线两端加 120Ω 终端电阻

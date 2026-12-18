@@ -1,7 +1,7 @@
 // relay_module.cpp - Modbus 继电器模块驱动（8 路继电器 + 8 路光耦输入）
 // 手册参考: 《Modbus继电器模块详细说明》
 //
-// 本项目: 模块地址已改为 0x04；仅前 4 路继电器可用（可用路数可配置，最大 8）
+// 本项目: 模块地址已改为 0x04；按手册完整 8 路处理
 // 复用 device::Bus 的 RS485 收发、超时重试与 CRC 校验。
 //
 // 帧格式（与手册核对）:
@@ -116,14 +116,9 @@ void RelayModule::check_channel(uint8_t channel) const {
 // 继电器（手动模式）
 // ---------------------------------------------------------------------------
 
-// 模块固件按 8 路设计：FC01 必须读 8 路线圈，少发（如 4 路）会被忽略不应答。
-// 上层只暴露前 channel_count 路（默认 4 路可用），应答里多余的位直接丢弃。
+// 模块固件按 8 路设计：FC01 固定读 8 路线圈，完整返回 8 路状态（不做裁剪）
 std::vector<bool> RelayModule::read_relays() {
-    const std::vector<bool> all =
-        bus_.read_coils(address_, kRelayStartCoil, kRelayMaxChannels);
-    if (all.size() < channel_count_)
-        throw Error("relay: reply has fewer coils than configured");
-    return std::vector<bool>(all.begin(), all.begin() + channel_count_);
+    return bus_.read_coils(address_, kRelayStartCoil, kRelayMaxChannels);
 }
 
 bool RelayModule::read_relay(uint8_t channel) {
