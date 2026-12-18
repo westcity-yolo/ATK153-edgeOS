@@ -367,8 +367,8 @@ public:
     uint8_t channel_count() const;
 
     // ---- 继电器（手动模式，通道号 1..channel_count）----
-    // 注意: 模块固件按 8 路设计，总线帧固定 8 路线圈（FC01/FC0F 少发会被忽略）；
-    //       本类只暴露前 channel_count 路（默认 4），应答多余位丢弃；FC0F 按手册发 8 路全 1/全 0。
+    // 注意: 模块固件按 8 路设计，读线圈 FC01 固定读 8 路（只读 4 路会被忽略不应答）；
+    //       本类只暴露前 channel_count 路（默认 4），应答多余位丢弃。
     // 读全部可用通道状态（线圈 0x0000 起固定读 8 路，取前 channel_count 位）
     std::vector<bool> read_relays();
     // 读单路状态（内部按 8 路帧读，取对应位）
@@ -377,7 +377,7 @@ public:
     void set_relay(uint8_t channel, bool on);
     void relay_on(uint8_t channel);
     void relay_off(uint8_t channel);
-    // 全部可用通道开/关（FC0F 固定下发 8 路线圈帧，全开=8 路全 1 / 全关=8 路全 0）
+    // 全部可用通道开/关（实测模块不应答 FC0F，按手册指令 1/2 逐路下发 FC05）
     void relay_all_on();
     void relay_all_off();
 

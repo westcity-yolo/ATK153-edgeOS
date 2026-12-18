@@ -147,7 +147,7 @@ Modbus 继电器模块（8 路继电器 + 8 路光耦输入，手册《Modbus继
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --status              # 读继电器 + 光耦状态
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --on 1                # 手动模式闭合 #1
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --off 1               # 手动模式断开 #1
-/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-on              # 前 4 路全开（FC0F）
+/mnt/UDISK/relay_test --port /dev/ttyAS5 --all-on              # 前 4 路全开（逐路 FC05）
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --all-off             # 前 4 路全关
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --flash-close 1 2000  # 闪闭: #1 闭合 2s 后自动断开
 /mnt/UDISK/relay_test --port /dev/ttyAS5 --flash-open 1 3000   # 闪断: #1 断开 3s 后自动闭合
@@ -230,7 +230,7 @@ device::RelayModule relay(bus);                 // RelayModule(bus, 0x04, 4)
 std::vector<bool> states = relay.read_relays(); // 读前 4 路状态
 relay.relay_on(1);                              // 手动闭合 #1（通道 1..channel_count）
 relay.relay_off(1);
-relay.relay_all_on();                           // 前 4 路全开（FC0F 按手册固定 8 路帧、数据 0xFF）
+relay.relay_all_on();                           // 前 4 路全开（逐路 FC05，同手册指令 1）
 relay.relay_all_off();
 relay.flash_close(1, 2000);                     // 闪闭: 闭合 2s 后自动断开
 relay.flash_open(1, 3000);                      // 闪断: 断开 3s 后自动闭合
@@ -241,7 +241,7 @@ relay.read_baudrate();                          // 4800 / 9600 / 19200
 relay.set_baudrate(9600);                       // 改后需断电重启并按新波特率重连
 ```
 
-- 模块固件按 8 路设计：FC01/FC0F 总线下发和应答固定 8 路线圈（只发 4 路会被忽略），驱动只暴露前 channel_count 路（默认 4）；FC0F 全开按手册发 8 路全 1(0xFF)、全关全 0(0x00)。
+- 模块固件按 8 路设计：读线圈 FC01 固定读 8 路（只读 4 路会被忽略），驱动只取前 channel_count 路（默认 4）；全开/全关按手册指令 1/2 逐路下发 FC05（实测该模块不应答 FC0F）。
 - `RelayModule`：`read_relays`、`read_relay`、`set_relay` / `relay_on` / `relay_off`、
   `relay_all_on` / `relay_all_off`、`read_optocouplers`、`flash_close` / `flash_open`、
   `read_address` / `set_address`、`read_baudrate` / `set_baudrate`

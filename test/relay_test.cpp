@@ -88,7 +88,7 @@ void print_usage(const char* program) {
         "  --status                读继电器状态 + 光耦输入状态\n"
         "  --on <ch>               手动模式闭合指定继电器（通道 1..channels）\n"
         "  --off <ch>              手动模式断开指定继电器\n"
-        "  --all-on                闭合全部可用通道（前 channels 路，FC0F）\n"
+        "  --all-on                闭合全部可用通道（前 channels 路，逐路 FC05）\n"
         "  --all-off               断开全部可用通道\n"
         "  --flash-close <ch> <ms> 闪闭: 闭合 ms 后自动断开（100..6553500ms）\n"
         "  --flash-open <ch> <ms>  闪断: 断开 ms 后自动闭合\n"

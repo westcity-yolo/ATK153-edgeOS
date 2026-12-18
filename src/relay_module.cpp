@@ -7,9 +7,8 @@
 // 帧格式（与手册核对）:
 //   读继电器状态 FC01:  [addr] 01 00 00 00 N CRC -> [addr] 01 01 [bits] CRC
 //   读光耦输入   FC02:  [addr] 02 00 00 00 08 CRC -> [addr] 02 01 [bits] CRC
-//   单路开/关    FC05:  [addr] 05 00 0i FF/00 00 CRC（原样回显）
-//   全部开/关    FC0F:  [addr] 0F 00 00 00 0N 01 FF/00 CRC
-//                       应答 [addr] 0F 00 00 00 0N CRC
+//   单路开/关    FC05:  [addr] 05 00 0i FF/00 00 CRC（手册指令 1/2，原样回显）
+//   全部开/关    等同手册指令 1/2 逐路下发 FC05（实测该模块不应答 FC0F）
 //   设备地址     FC03/FC10 固定从机地址 0x00，寄存器 0x0000
 //   波特率       FC03/FC10 寄存器 0x03E9（读兼容手册示例的 0x03E8）
 //   闪闭/闪断    FC10 起始 0x0003+(channel-1)*5，2 个寄存器（模式 + 延时 0.1s）
@@ -117,7 +116,7 @@ void RelayModule::check_channel(uint8_t channel) const {
 // 继电器（手动模式）
 // ---------------------------------------------------------------------------
 
-// 模块固件按 8 路设计：FC01/FC0F 必须下发 8 路线圈帧，少发（如 4 路）会被忽略不应答。
+// 模块固件按 8 路设计：FC01 必须读 8 路线圈，少发（如 4 路）会被忽略不应答。
 // 上层只暴露前 channel_count 路（默认 4 路可用），应答里多余的位直接丢弃。
 std::vector<bool> RelayModule::read_relays() {
     const std::vector<bool> all =
@@ -146,14 +145,12 @@ void RelayModule::relay_off(uint8_t channel) {
 }
 
 void RelayModule::relay_all_on() {
-    // 手册 FC0F 全开命令固定 8 路全 1（数据字节 0xFF）；硬件实际只接了前 4 路
-    const std::vector<bool> values(kRelayMaxChannels, true);
-    bus_.write_coils(address_, kRelayStartCoil, values);
+    // 实测模块不应答 FC0F，全部开/关按手册指令 1/2 逐路下发 FC05（帧与单路开/关完全一致）
+    for (uint8_t ch = 1; ch <= channel_count_; ++ch) set_relay(ch, true);
 }
 
 void RelayModule::relay_all_off() {
-    const std::vector<bool> values(kRelayMaxChannels, false);
-    bus_.write_coils(address_, kRelayStartCoil, values);
+    for (uint8_t ch = 1; ch <= channel_count_; ++ch) set_relay(ch, false);
 }
 
 // ---------------------------------------------------------------------------
